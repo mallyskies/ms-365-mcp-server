@@ -660,7 +660,7 @@ async function executeGraphTool(
 
   if (
     isConfirmGateEnabled() &&
-    isDestructiveOperation(tool.method, config) &&
+    isDestructiveOperation(tool.method, config, params) &&
     params.confirm !== true
   ) {
     logger.warn(

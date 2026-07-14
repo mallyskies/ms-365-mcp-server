@@ -1975,5 +1975,63 @@ describe('graph-tools', () => {
       expect(isDestructiveOperation('PATCH', { readOnly: true } as any)).toBe(true);
       expect(isDestructiveOperation('DELETE', { readOnly: true } as any)).toBe(true);
     });
+
+    it('returns false for a batch call whose sub-requests are all reads', async () => {
+      const { isDestructiveOperation } = await loadModule();
+      const params = {
+        body: {
+          requests: [
+            { id: '1', method: 'GET', url: '/me/messages/1' },
+            { id: '2', method: 'get', url: '/me/messages/2' },
+          ],
+        },
+      };
+      expect(isDestructiveOperation('POST', undefined, params)).toBe(false);
+    });
+
+    it('returns true for a batch call with at least one mutating sub-request', async () => {
+      const { isDestructiveOperation } = await loadModule();
+      const params = {
+        body: {
+          requests: [
+            { id: '1', method: 'GET', url: '/me/messages/1' },
+            { id: '2', method: 'PATCH', url: '/me/messages/2', body: { isRead: true } },
+          ],
+        },
+      };
+      expect(isDestructiveOperation('POST', undefined, params)).toBe(true);
+    });
+
+    it('fails closed (destructive) for a batch sub-request with a missing or malformed method', async () => {
+      const { isDestructiveOperation } = await loadModule();
+      expect(
+        isDestructiveOperation('POST', undefined, { body: { requests: [{ url: '/me' }] } })
+      ).toBe(true);
+      expect(
+        isDestructiveOperation('POST', undefined, {
+          body: { requests: [{ method: 123, url: '/me' }] },
+        })
+      ).toBe(true);
+    });
+
+    it('treats an empty batch as non-destructive', async () => {
+      const { isDestructiveOperation } = await loadModule();
+      expect(isDestructiveOperation('POST', undefined, { body: { requests: [] } })).toBe(false);
+    });
+
+    it('is not tied to a specific tool name — any requests-shaped body is detected', async () => {
+      const { isDestructiveOperation } = await loadModule();
+      expect(isDestructiveOperation('POST', undefined, { requests: [{ method: 'GET' }] })).toBe(
+        false
+      );
+    });
+
+    it('ignores non-batch params and falls back to method-only classification', async () => {
+      const { isDestructiveOperation } = await loadModule();
+      expect(isDestructiveOperation('POST', undefined, { subject: 'hello' })).toBe(true);
+      expect(isDestructiveOperation('POST', { readOnly: true } as any, { subject: 'hello' })).toBe(
+        false
+      );
+    });
   });
 });
