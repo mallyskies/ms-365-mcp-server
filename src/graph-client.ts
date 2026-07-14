@@ -199,6 +199,27 @@ class GraphClient {
       ...options.headers,
     };
 
+    // Outlook/mail item ids (messages, events, etc.) are not stable across
+    // folder moves, category updates on some item types, and other
+    // operations unless the caller opts into immutable ids. Without this,
+    // any multi-step flow that captures an id from one call and reuses it
+    // in a later call (move-then-tag, a graph-batch dependsOn chain, a
+    // steward run that lists in one pass and acts in a later one) is
+    // fragile: the reused id can 404 with ErrorItemNotFound. Applied
+    // globally so every tool gets stable ids for free, rather than
+    // requiring each caller to know to ask for this.
+    // https://learn.microsoft.com/en-us/graph/outlook-immutable-id
+    //
+    // Combined with, not overwriting, any Prefer directive a caller already
+    // set (e.g. graph-tools.ts sets outlook.timezone/outlook.body-content-type
+    // for some endpoints) — HTTP's Prefer header supports multiple
+    // comma-separated directives in one header, and options.headers above
+    // would otherwise silently clobber whichever one is set second.
+    const immutableIdPreference = 'IdType="ImmutableId"';
+    headers['Prefer'] = headers['Prefer']
+      ? `${headers['Prefer']}, ${immutableIdPreference}`
+      : immutableIdPreference;
+
     return fetchWithResilience(
       url,
       {
